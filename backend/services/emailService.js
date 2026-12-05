@@ -49,7 +49,7 @@ async function sendMail({ to, subject, html, text }) {
 }
 
 export async function sendInvitationEmail({ to, name, role, token }) {
-  const baseUrl = env.appUrl.replace(/\/+$/, '');
+  const baseUrl = env.frontendOrigin.replace(/\/+$/, '');
   const activationLink = `${baseUrl}/activate-account?token=${encodeURIComponent(token)}`;
   const roleLabel = role === 'STAFF' ? 'Teacher / Staff' : 'Student';
 
@@ -100,7 +100,7 @@ export async function sendAdminPasswordVerificationCode({ to, name, code }) {
 }
 
 export async function sendPasswordResetEmail({ to, name, token }) {
-  const baseUrl = env.appUrl.replace(/\/+$/, '');
+  const baseUrl = env.frontendOrigin.replace(/\/+$/, '');
   const resetLink = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
   return sendMail({

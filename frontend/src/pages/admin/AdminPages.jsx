@@ -298,6 +298,7 @@ export function AdminUsersPage() {
       setInviteBanner({
         email: res.user.email,
         emailSent: res.invitation.emailSent,
+        emailConfigured: res.invitation.emailConfigured,
         link: fullLink,
       });
       loadUsers(1);
@@ -416,7 +417,9 @@ export function AdminUsersPage() {
             <p className="mt-1 text-xs text-blue-800 dark:text-blue-300">
               {inviteBanner.emailSent
                 ? 'Activation email sent via Gmail SMTP. Direct single-use link:'
-                : 'SMTP email is not configured in this environment; share this single-use activation link directly:'}
+                : inviteBanner.emailConfigured
+                  ? 'Account created, but email delivery failed. Check Render logs; share this single-use activation link directly:'
+                  : 'SMTP email is not configured; share this single-use activation link directly:'}
             </p>
             <div className="mt-2 flex items-center gap-2">
               <code className="flex-1 truncate rounded-md bg-white dark:bg-slate-900 px-3 py-1.5 font-mono text-xs border border-blue-200 dark:border-blue-900">
@@ -931,8 +934,10 @@ export function AdminInvitationsPage() {
       });
       setResentLink(`${window.location.origin}${res.activationPath}`);
       setNotice({
-        type: 'success',
-        message: `New single-use invitation generated for ${inv.user?.email}.`,
+        type: res.emailSent ? 'success' : 'info',
+        message: res.emailSent
+          ? `New single-use invitation emailed to ${inv.user?.email}.`
+          : `New single-use invitation generated for ${inv.user?.email}, but the email was not delivered. Share the link below directly.`,
       });
       loadInvitations();
     } catch (err) {

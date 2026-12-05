@@ -19,7 +19,7 @@ export const env = {
     host: process.env.SMTP_HOST || 'smtp.gmail.com',
     port: Number(process.env.SMTP_PORT || 587),
     user: process.env.SMTP_USER || '',
-    password: process.env.SMTP_PASSWORD || '',
+    password: process.env.SMTP_PASSWORD || process.env.SMTP_PASS || '',
     from: process.env.EMAIL_FROM || process.env.SMTP_USER || 'no-reply@campusconnect.edu',
   },
   cloudinary: {

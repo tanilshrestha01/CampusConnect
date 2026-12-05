@@ -15,6 +15,15 @@ import {
 
 const INVITE_TTL_HOURS = 48;
 
+async function deliverInvitationEmail(details) {
+  try {
+    return await sendInvitationEmail(details);
+  } catch (err) {
+    console.error('[CampusConnect Email] Invitation delivery failed:', err);
+    return { sent: false, smtpConfigured: true };
+  }
+}
+
 export async function getAdminMetrics(req, res) {
   const [
     totalUsers,
@@ -202,7 +211,7 @@ export async function createUserAccount(req, res) {
     return { user: fullUser, invitation };
   });
 
-  const emailResult = await sendInvitationEmail({
+  const emailResult = await deliverInvitationEmail({
     to: created.user.email,
     name: created.user.name,
     role: created.user.role,
@@ -226,6 +235,7 @@ export async function createUserAccount(req, res) {
         id: created.invitation.id,
         expiresAt: created.invitation.expiresAt,
         emailSent: emailResult.sent,
+        emailConfigured: emailResult.smtpConfigured,
         activationPath: `/activate-account?token=${rawInviteToken}`,
       },
     },
@@ -418,7 +428,7 @@ export async function resendInvitation(req, res) {
     });
   });
 
-  const emailResult = await sendInvitationEmail({
+  const emailResult = await deliverInvitationEmail({
     to: invite.user.email,
     name: invite.user.name,
     role: invite.user.role,
@@ -439,6 +449,7 @@ export async function resendInvitation(req, res) {
     data: {
       invitation: newInvite,
       emailSent: emailResult.sent,
+      emailConfigured: emailResult.smtpConfigured,
       activationPath: `/activate-account?token=${rawToken}`,
     },
   });

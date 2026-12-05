@@ -72,7 +72,7 @@ CampusConnect is a full-stack digital campus platform connecting college student
 
 1. **Node.js** v20+ and `npm`.
 2. **Neon PostgreSQL** project (`DATABASE_URL` pooled/direct PostgreSQL connection string with `?sslmode=require`).
-3. **Gmail App Password** (for `SMTP_USER` / `SMTP_PASS`) if sending live emails.
+3. **Gmail App Password** (for `SMTP_USER` / `SMTP_PASSWORD`, or the supported `SMTP_PASS` alias) if sending live emails.
 4. **Cloudinary Account** (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`) for file/image uploads.
 
 ---
@@ -90,7 +90,7 @@ The backend also loads `backend/.env` when present. Values from the root `.env` 
 Key variables:
 - `DATABASE_URL`: Neon PostgreSQL connection string.
 - `JWT_ACCESS_SECRET` & `JWT_REFRESH_SECRET`: Cryptographically random secrets (32+ chars).
-- `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+- `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER`, `SMTP_PASSWORD` (or `SMTP_PASS`), `EMAIL_FROM`.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
 - `PORT=3000`, `APP_URL=http://localhost:3000`, `FRONTEND_ORIGIN=http://localhost:3000`.
 
@@ -144,7 +144,11 @@ Start command: npm start
 
 Set `STANDALONE_API=true` and configure the required environment variables in
 Render, including `DATABASE_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET`.
-Set `FRONTEND_ORIGIN` to the deployed Vercel origin.
+Set `FRONTEND_ORIGIN` to the deployed Vercel origin; invitation and password
+reset email links use this origin. Configure
+`SMTP_USER` and `SMTP_PASSWORD` (or `SMTP_PASS`) with a Gmail account and App
+Password to deliver invitations. If SMTP delivery fails, account creation still
+succeeds and the admin receives a single-use activation link to share directly.
 
 ---
 
