@@ -72,7 +72,7 @@ CampusConnect is a full-stack digital campus platform connecting college student
 
 1. **Node.js** v20+ and `npm`.
 2. **Neon PostgreSQL** project (`DATABASE_URL` pooled/direct PostgreSQL connection string with `?sslmode=require`).
-3. **Transactional email provider** (Resend API recommended for Render Free; a verified sender domain is required for sending to arbitrary recipients).
+3. **Email sender**: a Gmail account with Gmail API OAuth credentials, or SMTP credentials if the host permits outbound SMTP.
 4. **Cloudinary Account** (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`) for file/image uploads.
 
 ---
@@ -90,7 +90,7 @@ The backend also loads `backend/.env` when present. Values from the root `.env` 
 Key variables:
 - `DATABASE_URL`: Neon PostgreSQL connection string.
 - `JWT_ACCESS_SECRET` & `JWT_REFRESH_SECRET`: Cryptographically random secrets (32+ chars).
-- Resend: `RESEND_API_KEY` and `RESEND_FROM` (for example, `CampusConnect <invites@your-verified-domain.com>`).
+- Gmail API: `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `GMAIL_SENDER`.
 - SMTP fallback: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (or `SMTP_PASS`), `EMAIL_FROM`. Render Free services block outbound SMTP.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
 - `PORT=3000`, `APP_URL=http://localhost:3000`, `FRONTEND_ORIGIN=http://localhost:3000`.
@@ -146,12 +146,21 @@ Start command: npm start
 Set `STANDALONE_API=true` and configure the required environment variables in
 Render, including `DATABASE_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET`.
 Set `FRONTEND_ORIGIN` to the deployed Vercel origin; invitation and password
-reset email links use this origin. For Render Free, configure `RESEND_API_KEY`
-and `RESEND_FROM` in Render after adding and verifying a domain you control in
-Resend. Resend's test sender can only deliver to the address associated with
-your Resend account. SMTP remains available for hosts that permit outbound SMTP.
-If email delivery fails, account creation still succeeds and the admin receives
-a single-use activation link to share directly.
+reset email links use this origin. For Render Free without a custom domain,
+configure the Gmail API OAuth variables in Render. The sender address must
+match the Gmail account authorized for the refresh token. SMTP remains available
+as a fallback on hosts that permit outbound SMTP. If email delivery fails,
+account creation still succeeds and the admin receives a single-use activation
+link to share directly.
+
+To obtain Gmail API credentials, enable the Gmail API in a Google Cloud project,
+configure the OAuth consent screen with the sender account as a test user, and
+create an OAuth client. Authorize the scope
+`https://www.googleapis.com/auth/gmail.send` with offline access to obtain a
+refresh token. Add the client ID, client secret, refresh token, and sender Gmail
+address as Render secrets. While the OAuth app is in Testing, Google refresh
+tokens expire after seven days; review Google's publishing and verification
+requirements before relying on it for ongoing delivery.
 
 ---
 

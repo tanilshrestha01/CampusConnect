@@ -1,7 +1,11 @@
 import nodemailer from 'nodemailer';
+import { randomBytes } from 'node:crypto';
 import { env } from '../config/env.js';
 
 let cachedTransporter = null;
+let cachedGmailAccessToken = null;
+let gmailAccessTokenExpiresAt = 0;
+let gmailAccessTokenPromise = null;
 
 export function isSmtpConfigured() {
   return Boolean(
@@ -12,12 +16,27 @@ export function isSmtpConfigured() {
   );
 }
 
-export function isResendConfigured() {
-  return Boolean(env.resend.apiKey && env.resend.from);
+function hasGmailApiConfig() {
+  return Boolean(
+    env.gmail.clientId ||
+      env.gmail.clientSecret ||
+      env.gmail.refreshToken ||
+      env.gmail.sender
+  );
+}
+
+export function isGmailApiConfigured() {
+  return Boolean(
+    env.gmail.clientId &&
+      env.gmail.clientSecret &&
+      env.gmail.refreshToken &&
+      env.gmail.sender
+  );
 }
 
 export function isEmailConfigured() {
-  return isResendConfigured() || isSmtpConfigured();
+  if (hasGmailApiConfig()) return isGmailApiConfigured();
+  return isSmtpConfigured();
 }
 
 function getTransporter() {
@@ -39,26 +58,105 @@ function getTransporter() {
   return cachedTransporter;
 }
 
-async function sendWithResend({ to, subject, html, text }) {
-  if (!env.resend.apiKey || !env.resend.from) {
-    throw new Error('Set both RESEND_API_KEY and RESEND_FROM to use Resend.');
+async function getGmailAccessToken() {
+  if (cachedGmailAccessToken && Date.now() < gmailAccessTokenExpiresAt - 60_000) {
+    return cachedGmailAccessToken;
   }
 
-  const response = await fetch('https://api.resend.com/emails', {
+  if (!isGmailApiConfigured()) {
+    throw new Error(
+      'Gmail API configuration is incomplete. Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, and GMAIL_SENDER.'
+    );
+  }
+
+  if (!gmailAccessTokenPromise) {
+    gmailAccessTokenPromise = (async () => {
+      const response = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        signal: AbortSignal.timeout(10_000),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: env.gmail.clientId,
+          client_secret: env.gmail.clientSecret,
+          refresh_token: env.gmail.refreshToken,
+          grant_type: 'refresh_token',
+        }),
+      });
+
+      const responseText = await response.text();
+      let result = {};
+      if (responseText) {
+        try {
+          result = JSON.parse(responseText);
+        } catch {
+          result = {};
+        }
+      }
+
+      if (!response.ok || !result.access_token) {
+        throw new Error(
+          `Google OAuth token refresh failed (${response.status}): ${result.error_description || result.error || response.statusText}`
+        );
+      }
+
+      cachedGmailAccessToken = result.access_token;
+      gmailAccessTokenExpiresAt = Date.now() + Number(result.expires_in || 3600) * 1000;
+      return cachedGmailAccessToken;
+    })().finally(() => {
+      gmailAccessTokenPromise = null;
+    });
+  }
+
+  return gmailAccessTokenPromise;
+}
+
+function encodeMimeBody(value) {
+  const lines = Buffer.from(value, 'utf8').toString('base64').match(/.{1,76}/g);
+  return lines ? lines.join('\r\n') : '';
+}
+
+async function sendWithGmailApi({ to, subject, html, text }) {
+  if (!isGmailApiConfigured()) {
+    throw new Error(
+      'Gmail API configuration is incomplete. Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, and GMAIL_SENDER.'
+    );
+  }
+  if (/[\r\n]/.test(to) || /[\r\n]/.test(env.gmail.sender)) {
+    throw new Error('Email sender and recipient must not contain line breaks.');
+  }
+
+  const boundary = `campusconnect_${randomBytes(12).toString('hex')}`;
+  const encodedSubject = Buffer.from(subject, 'utf8').toString('base64');
+  const mimeMessage = [
+    `From: CampusConnect <${env.gmail.sender}>`,
+    `To: ${to}`,
+    `Subject: =?UTF-8?B?${encodedSubject}?=`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeMimeBody(text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeMimeBody(html),
+    `--${boundary}--`,
+    '',
+  ].join('\r\n');
+
+  const accessToken = await getGmailAccessToken();
+  const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
     method: 'POST',
     signal: AbortSignal.timeout(10_000),
     headers: {
-      Authorization: `Bearer ${env.resend.apiKey}`,
+      Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
-      'User-Agent': 'CampusConnect/1.0',
     },
-    body: JSON.stringify({
-      from: env.resend.from,
-      to: [to],
-      subject,
-      html,
-      text,
-    }),
+    body: JSON.stringify({ raw: Buffer.from(mimeMessage, 'utf8').toString('base64url') }),
   });
 
   const responseText = await response.text();
@@ -73,7 +171,7 @@ async function sendWithResend({ to, subject, html, text }) {
 
   if (!response.ok) {
     throw new Error(
-      `Resend API request failed (${response.status}): ${result.message || response.statusText}`
+      `Gmail API send failed (${response.status}): ${result.error?.message || response.statusText}`
     );
   }
 
@@ -81,8 +179,8 @@ async function sendWithResend({ to, subject, html, text }) {
 }
 
 async function sendMail({ to, subject, html, text }) {
-  if (env.resend.apiKey || env.resend.from) {
-    return sendWithResend({ to, subject, html, text });
+  if (hasGmailApiConfig()) {
+    return sendWithGmailApi({ to, subject, html, text });
   }
 
   const transporter = getTransporter();
