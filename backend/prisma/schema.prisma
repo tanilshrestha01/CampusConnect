@@ -1,0 +1,848 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  STAFF
+  STUDENT
+}
+
+enum AccountStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum AnnouncementCategory {
+  ACADEMIC
+  EXAMINATION
+  EVENTS
+  ADMINISTRATION
+  GENERAL
+}
+
+enum AnnouncementPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum EventCategory {
+  ACADEMIC
+  CULTURAL
+  SPORTS
+  TECHNICAL
+  WORKSHOP
+  SEMINAR
+  OTHER
+}
+
+enum LostFoundType {
+  LOST
+  FOUND
+}
+
+enum LostFoundStatus {
+  OPEN
+  CLAIMED
+  RETURNED
+  CLOSED
+}
+
+enum ClaimStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MarketplaceCategory {
+  BOOKS
+  STATIONERY
+  ELECTRONICS
+  ACADEMIC_MATERIALS
+  OTHER
+}
+
+enum MarketplaceCondition {
+  NEW
+  LIKE_NEW
+  GOOD
+  FAIR
+  POOR
+}
+
+enum MarketplaceStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+}
+
+enum OpportunityType {
+  SCHOLARSHIP
+  INTERNSHIP
+  HACKATHON
+  COMPETITION
+  WORKSHOP
+  SEMINAR
+}
+
+enum ResourceStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MembershipStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ClubActivityKind {
+  ACTIVITY
+  ANNOUNCEMENT
+  EVENT
+}
+
+enum FeedbackCategory {
+  SUGGESTIONS
+  COMPLAINTS
+  ACADEMIC_ISSUES
+  INFRASTRUCTURE
+  ADMINISTRATION
+  FACILITIES
+  OTHER
+}
+
+enum FeedbackStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum ReportTargetType {
+  MARKETPLACE
+  LOST_FOUND
+  RESOURCE
+  COMMUNITY_POST
+  COMMUNITY_COMMENT
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+  RESOLVED
+}
+
+model SystemConfig {
+  id                      String   @id @default("singleton")
+  initialAdminClaimed     Boolean  @default(false)
+  platformName            String   @default("CampusConnect")
+  allowContactForm        Boolean  @default(true)
+  requireResourceApproval Boolean  @default(true)
+  updatedAt               DateTime @updatedAt
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        UserRole @unique
+  description String?
+  createdAt   DateTime @default(now())
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  label       String
+  description String?
+  users       UserPermission[]
+  createdAt   DateTime         @default(now())
+}
+
+model User {
+  id                       String                   @id @default(cuid())
+  email                    String                   @unique
+  passwordHash             String?
+  name                     String
+  role                     UserRole
+  status                   AccountStatus            @default(PENDING)
+  emailVerified            Boolean                  @default(false)
+  lastLoginAt              DateTime?
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @updatedAt
+
+  profile                  UserProfile?
+  permissions              UserPermission[]
+  invitations              Invitation[]             @relation("InvitedUser")
+  createdInvitations       Invitation[]             @relation("InvitationCreator")
+  refreshTokens            RefreshToken[]
+  verificationCodes        PasswordVerificationCode[]
+  uploadedFiles            FileMetadata[]
+
+  announcements            Announcement[]
+  announcementReads        AnnouncementRead[]
+  organizedEvents          Event[]
+  eventRegistrations       EventRegistration[]
+  lostFoundItems           LostFoundItem[]
+  lostFoundClaims          LostFoundClaim[]         @relation("Claimant")
+  reviewedClaims           LostFoundClaim[]         @relation("ClaimReviewer")
+  marketplaceListings      MarketplaceListing[]
+  savedListings            SavedListing[]
+  createdOpportunities     Opportunity[]
+  savedOpportunities       SavedOpportunity[]
+  uploadedResources        Resource[]
+  resourceBookmarks        ResourceBookmark[]
+  resourceRatings          ResourceRating[]
+  ledStudyGroups           StudyGroup[]
+  studyGroupMemberships    StudyGroupMembership[]
+  studyGroupPosts          StudyGroupPost[]
+  organizedClubs           Club[]
+  clubMemberships          ClubMembership[]
+  communityPosts           CommunityPost[]
+  postLikes                PostLike[]
+  postComments             PostComment[]
+  postBookmarks            PostBookmark[]
+  submittedFeedback        Feedback[]
+  feedbackResponses        FeedbackResponse[]
+  notifications            Notification[]
+  conversationMemberships  ConversationMember[]
+  sentMessages             Message[]
+  filedReports             ModerationReport[]       @relation("ReportFiler")
+  reviewedReports          ModerationReport[]       @relation("ReportReviewer")
+  auditLogs                AuditLog[]
+
+  @@index([role, status])
+  @@index([createdAt])
+}
+
+model UserProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  avatarUrl           String?
+  studentId           String?  @unique
+  academicLevel       String?
+  section             String?
+  department          String?
+  staffDesignation    String?
+  bio                 String?
+  phone               String?
+  notifyAnnouncements Boolean  @default(true)
+  notifyEvents        Boolean  @default(true)
+  notifyMessages      Boolean  @default(true)
+  themePreference     String   @default("system")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserPermission {
+  id           String   @id @default(cuid())
+  userId       String
+  permissionId String
+  grantedAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permissionId])
+  @@index([userId])
+}
+
+model Invitation {
+  id          String    @id @default(cuid())
+  userId      String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  user      User  @relation("InvitedUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("InvitationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordVerificationCode {
+  id          String    @id @default(cuid())
+  userId      String
+  codeHash    String
+  purpose     String
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+model FileMetadata {
+  id           String   @id @default(cuid())
+  publicId     String
+  url          String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  resourceType String   @default("auto")
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([uploadedById])
+}
+
+model Announcement {
+  id             String               @id @default(cuid())
+  title          String
+  content        String
+  category       AnnouncementCategory
+  priority       AnnouncementPriority @default(NORMAL)
+  isPinned       Boolean              @default(false)
+  isFeatured     Boolean              @default(false)
+  publishAt      DateTime             @default(now())
+  expiresAt      DateTime?
+  attachmentUrl  String?
+  attachmentName String?
+  authorId       String
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  author User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reads  AnnouncementRead[]
+
+  @@index([category, isPinned, publishAt])
+  @@index([expiresAt])
+}
+
+model AnnouncementRead {
+  id             String   @id @default(cuid())
+  announcementId String
+  userId         String
+  readAt         DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([userId])
+}
+
+model Event {
+  id             String        @id @default(cuid())
+  title          String
+  description    String
+  category       EventCategory
+  location       String
+  startsAt       DateTime
+  endsAt         DateTime?
+  capacity       Int           @default(100)
+  isFeatured     Boolean       @default(false)
+  imageUrl       String?
+  attachmentUrl  String?
+  organizerName  String?
+  organizerId    String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organizer     User                @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  registrations EventRegistration[]
+
+  @@index([category, startsAt])
+  @@index([isFeatured])
+}
+
+model EventRegistration {
+  id           String   @id @default(cuid())
+  eventId      String
+  userId       String
+  status       String   @default("REGISTERED")
+  attended     Boolean  @default(false)
+  registeredAt DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId])
+}
+
+model LostFoundItem {
+  id          String          @id @default(cuid())
+  type        LostFoundType
+  title       String
+  description String
+  category    String
+  location    String
+  itemDate    DateTime
+  imageUrl    String?
+  status      LostFoundStatus @default(OPEN)
+  reporterId  String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  reporter User             @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  claims   LostFoundClaim[]
+
+  @@index([type, status])
+  @@index([createdAt])
+}
+
+model LostFoundClaim {
+  id           String      @id @default(cuid())
+  itemId       String
+  claimantId   String
+  proofDetails String
+  status       ClaimStatus @default(PENDING)
+  reviewNote   String?
+  reviewedById String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  item       LostFoundItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  claimant   User          @relation("Claimant", fields: [claimantId], references: [id], onDelete: Cascade)
+  reviewedBy User?         @relation("ClaimReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([itemId, status])
+  @@index([claimantId])
+}
+
+model MarketplaceListing {
+  id          String               @id @default(cuid())
+  title       String
+  description String
+  price       Float
+  condition   MarketplaceCondition
+  category    MarketplaceCategory
+  status      MarketplaceStatus    @default(AVAILABLE)
+  imageUrl    String?
+  sellerId    String
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  seller  User           @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  savedBy SavedListing[]
+
+  @@index([category, status])
+  @@index([sellerId])
+}
+
+model SavedListing {
+  id        String   @id @default(cuid())
+  listingId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  listing MarketplaceListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, userId])
+}
+
+model Opportunity {
+  id             String          @id @default(cuid())
+  type           OpportunityType
+  title          String
+  description    String
+  organizer      String
+  eligibility    String
+  instructions   String?
+  applicationUrl String?
+  deadline       DateTime
+  attachmentUrl  String?
+  createdById    String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  createdBy User               @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  savedBy   SavedOpportunity[]
+
+  @@index([type, deadline])
+}
+
+model SavedOpportunity {
+  id            String   @id @default(cuid())
+  opportunityId String
+  userId        String
+  createdAt     DateTime @default(now())
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, userId])
+}
+
+model Resource {
+  id             String         @id @default(cuid())
+  title          String
+  description    String?
+  subject        String
+  academicLevel  String
+  topic          String
+  fileUrl        String
+  fileName       String
+  fileType       String
+  fileSize       Int            @default(0)
+  status         ResourceStatus @default(PENDING)
+  downloadsCount Int            @default(0)
+  uploaderId     String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  uploader  User               @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  bookmarks ResourceBookmark[]
+  ratings   ResourceRating[]
+
+  @@index([status, subject, academicLevel])
+  @@index([downloadsCount])
+}
+
+model ResourceBookmark {
+  id         String   @id @default(cuid())
+  resourceId String
+  userId     String
+  createdAt  DateTime @default(now())
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, userId])
+}
+
+model ResourceRating {
+  id         String   @id @default(cuid())
+  resourceId String
+  userId     String
+  rating     Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, userId])
+}
+
+model StudyGroup {
+  id            String   @id @default(cuid())
+  name          String
+  description   String
+  subject       String
+  academicLevel String
+  coverImageUrl String?
+  isPrivate     Boolean  @default(false)
+  leaderId      String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  leader      User                   @relation(fields: [leaderId], references: [id], onDelete: Cascade)
+  memberships StudyGroupMembership[]
+  posts       StudyGroupPost[]
+
+  @@index([subject, academicLevel])
+}
+
+model StudyGroupMembership {
+  id       String           @id @default(cuid())
+  groupId  String
+  userId   String
+  role     String           @default("MEMBER")
+  status   MembershipStatus @default(APPROVED)
+  joinedAt DateTime         @default(now())
+
+  group StudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId, status])
+}
+
+model StudyGroupPost {
+  id            String   @id @default(cuid())
+  groupId       String
+  authorId      String
+  content       String
+  attachmentUrl String?
+  attachmentName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  group  StudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  author User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdAt])
+}
+
+model Club {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  description   String
+  category      String
+  logoUrl       String?
+  coverImageUrl String?
+  organizerId   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  organizer   User             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  memberships ClubMembership[]
+  activities  ClubActivity[]
+
+  @@index([category])
+}
+
+model ClubMembership {
+  id       String           @id @default(cuid())
+  clubId   String
+  userId   String
+  role     String           @default("MEMBER")
+  status   MembershipStatus @default(PENDING)
+  joinedAt DateTime         @default(now())
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+  @@index([userId, status])
+}
+
+model ClubActivity {
+  id          String           @id @default(cuid())
+  clubId      String
+  kind        ClubActivityKind @default(ACTIVITY)
+  title       String
+  description String
+  eventDate   DateTime?
+  createdAt   DateTime         @default(now())
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId, kind])
+}
+
+model CommunityPost {
+  id        String   @id @default(cuid())
+  category  String
+  content   String
+  imageUrl  String?
+  authorId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  author    User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  likes     PostLike[]
+  comments  PostComment[]
+  bookmarks PostBookmark[]
+
+  @@index([category, createdAt])
+  @@index([authorId])
+}
+
+model PostLike {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  reaction  String   @default("LIKE")
+  createdAt DateTime @default(now())
+
+  post CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model PostComment {
+  id        String   @id @default(cuid())
+  postId    String
+  authorId  String
+  parentId  String?
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  post    CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  PostComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies PostComment[] @relation("CommentReplies")
+
+  @@index([postId, createdAt])
+}
+
+model PostBookmark {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  post CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model Feedback {
+  id            String           @id @default(cuid())
+  category      FeedbackCategory
+  subject       String
+  message       String
+  attachmentUrl String?
+  isAnonymous   Boolean          @default(false)
+  status        FeedbackStatus   @default(SUBMITTED)
+  submitterId   String
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  submitter User               @relation(fields: [submitterId], references: [id], onDelete: Cascade)
+  responses FeedbackResponse[]
+
+  @@index([status, category])
+  @@index([submitterId])
+}
+
+model FeedbackResponse {
+  id          String   @id @default(cuid())
+  feedbackId  String
+  responderId String
+  message     String
+  createdAt   DateTime @default(now())
+
+  feedback  Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  responder User     @relation(fields: [responderId], references: [id], onDelete: Cascade)
+
+  @@index([feedbackId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  category  String
+  title     String
+  message   String
+  linkUrl   String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  title     String?
+  isDirect  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members  ConversationMember[]
+  messages Message[]
+}
+
+model ConversationMember {
+  id             String    @id @default(cuid())
+  conversationId String
+  userId         String
+  lastReadAt     DateTime?
+  joinedAt       DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model ModerationReport {
+  id             String           @id @default(cuid())
+  reporterId     String
+  targetType     ReportTargetType
+  targetId       String
+  reason         String
+  details        String?
+  status         ReportStatus     @default(OPEN)
+  resolutionNote String?
+  reviewedById   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  reporter   User  @relation("ReportFiler", fields: [reporterId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("ReportReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, targetType])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  status    String   @default("NEW")
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+}
