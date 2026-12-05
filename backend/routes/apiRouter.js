@@ -80,6 +80,7 @@ export function buildApiRouter() {
   router.get('/api/v1/admin/users', authenticate, requireRole('ADMIN'), adminCtrl.listUsers);
   router.post('/api/v1/admin/users', authenticate, requireRole('ADMIN'), adminCtrl.createUserAccount);
   router.patch('/api/v1/admin/users/:id', authenticate, requireRole('ADMIN'), adminCtrl.updateUserAccount);
+  router.delete('/api/v1/admin/users/:id', authenticate, requireRole('ADMIN'), adminCtrl.deleteUserAccount);
   router.delete(
     '/api/v1/admin/users/:id/access',
     authenticate,

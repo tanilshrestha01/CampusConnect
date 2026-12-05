@@ -109,6 +109,11 @@ export async function listUsers(req, res) {
       include: {
         profile: true,
         permissions: { include: { permission: true } },
+        invitations: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { id: true },
+        },
       },
     }),
     prisma.user.count({ where }),
@@ -116,7 +121,14 @@ export async function listUsers(req, res) {
 
   res.json({
     success: true,
-    data: buildPaginatedResponse(users.map(sanitizeUserForResponse), total, { page, limit }),
+    data: buildPaginatedResponse(
+      users.map(({ invitations, ...user }) => ({
+        ...sanitizeUserForResponse(user),
+        latestInvitationId: invitations[0]?.id || null,
+      })),
+      total,
+      { page, limit }
+    ),
   });
 }
 
@@ -370,6 +382,43 @@ export async function revokeUserAccess(req, res) {
   });
 
   res.json({ success: true, data: { message: 'User access revoked and active sessions terminated.' } });
+}
+
+export async function deleteUserAccount(req, res) {
+  const target = await prisma.user.findUnique({
+    where: { id: req.params.id },
+    select: { id: true, email: true, role: true },
+  });
+
+  if (!target) {
+    return res.status(404).json({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'User account not found.' },
+    });
+  }
+
+  if (target.id === req.user.id) {
+    throw validationError('You cannot permanently delete your own administrator account.');
+  }
+  if (target.role === 'ADMIN') {
+    throw validationError('Administrator accounts cannot be permanently deleted here.');
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.delete({ where: { id: target.id } });
+    await tx.auditLog.create({
+      data: {
+        actorId: req.user.id,
+        action: 'USER_DELETED',
+        targetType: 'USER',
+        targetId: target.id,
+        metadata: { email: target.email, role: target.role },
+        ipAddress: req.ip,
+      },
+    });
+  });
+
+  res.json({ success: true, data: { message: 'User account and related records permanently deleted.' } });
 }
 
 export async function listInvitations(req, res) {

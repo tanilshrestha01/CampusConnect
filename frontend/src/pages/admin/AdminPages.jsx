@@ -10,6 +10,7 @@ import {
   Search,
   Settings,
   Shield,
+  Trash2,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -203,6 +204,7 @@ export function AdminUsersPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [notice, setNotice] = useState(null);
   const [inviteBanner, setInviteBanner] = useState(null);
+  const [resentInvitation, setResentInvitation] = useState(null);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
@@ -347,7 +349,15 @@ export function AdminUsersPage() {
     if (!confirmAction) return;
     setBusy(true);
     try {
-      if (confirmAction.type === 'REVOKE') {
+      if (confirmAction.type === 'DELETE') {
+        await apiRequest(`/api/v1/admin/users/${confirmAction.user.id}`, {
+          method: 'DELETE',
+        });
+        setNotice({
+          type: 'success',
+          message: `${confirmAction.user.name} and related records were permanently deleted.`,
+        });
+      } else if (confirmAction.type === 'REVOKE') {
         await apiRequest(`/api/v1/admin/users/${confirmAction.user.id}/access`, {
           method: 'DELETE',
         });
@@ -363,6 +373,29 @@ export function AdminUsersPage() {
         });
       }
       setConfirmAction(null);
+      loadUsers(confirmAction.type === 'DELETE' ? 1 : pagination.page);
+    } catch (err) {
+      setNotice({ type: 'error', message: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendInvitation = async (user) => {
+    if (!user.latestInvitationId) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiRequest(`/api/v1/admin/invitations/${user.latestInvitationId}/resend`, {
+        method: 'POST',
+        body: {},
+      });
+      setResentInvitation({
+        email: user.email,
+        emailSent: res.emailSent,
+        emailConfigured: res.emailConfigured,
+        link: `${window.location.origin}${res.activationPath}`,
+      });
       loadUsers(pagination.page);
     } catch (err) {
       setNotice({ type: 'error', message: err.message });
@@ -428,6 +461,33 @@ export function AdminUsersPage() {
               <button
                 type="button"
                 onClick={() => copyText(inviteBanner.link)}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                <Copy className="h-3.5 w-3.5" /> Copy
+              </button>
+            </div>
+          </div>
+        )}
+
+        {resentInvitation && (
+          <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/30 p-4 text-sm">
+            <div className="font-semibold text-blue-900 dark:text-blue-200">
+              New activation link for {resentInvitation.email}
+            </div>
+            <p className="mt-1 text-xs text-blue-800 dark:text-blue-300">
+              {resentInvitation.emailSent
+                ? 'A new activation email was sent. The previous invitation link is no longer valid.'
+                : resentInvitation.emailConfigured
+                  ? 'Email delivery failed. Check Render logs and share this new single-use link directly:'
+                  : 'SMTP is not configured. Share this new single-use link directly:'}
+            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <code className="flex-1 truncate rounded-md bg-white dark:bg-slate-900 px-3 py-1.5 font-mono text-xs border border-blue-200 dark:border-blue-900">
+                {resentInvitation.link}
+              </code>
+              <button
+                type="button"
+                onClick={() => copyText(resentInvitation.link)}
                 className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white"
               >
                 <Copy className="h-3.5 w-3.5" /> Copy
@@ -587,6 +647,32 @@ export function AdminUsersPage() {
                           className="rounded-lg border border-red-200 dark:border-red-900/50 px-2.5 py-1 text-xs font-medium text-red-600"
                         >
                           Revoke
+                        </button>
+                      )}
+                      {u.role !== 'ADMIN' && u.status === 'PENDING' && u.latestInvitationId && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleResendInvitation(u)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                        >
+                          <RefreshCw className="h-3 w-3" /> Resend link
+                        </button>
+                      )}
+                      {u.role !== 'ADMIN' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmAction({
+                              type: 'DELETE',
+                              user: u,
+                              title: 'Permanently Delete Account',
+                              message: `Permanently delete ${u.name} (${u.email})? This cannot be undone. The account's related records, including content they created, will also be deleted.`,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 dark:border-red-900/50 px-2.5 py-1 text-xs font-medium text-red-600"
+                        >
+                          <Trash2 className="h-3 w-3" /> Delete
                         </button>
                       )}
                     </td>
@@ -887,11 +973,15 @@ export function AdminUsersPage() {
           open={Boolean(confirmAction)}
           onClose={() => setConfirmAction(null)}
           onConfirm={handleConfirmStatusChange}
-          danger={confirmAction?.type === 'REVOKE' || confirmAction?.nextStatus === 'SUSPENDED'}
+          danger={
+            confirmAction?.type === 'DELETE' ||
+            confirmAction?.type === 'REVOKE' ||
+            confirmAction?.nextStatus === 'SUSPENDED'
+          }
           busy={busy}
           title={confirmAction?.title}
           message={confirmAction?.message}
-          confirmLabel="Confirm"
+          confirmLabel={confirmAction?.type === 'DELETE' ? 'Delete Permanently' : 'Confirm'}
         />
       </div>
     </DashboardShell>

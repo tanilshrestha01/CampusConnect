@@ -128,6 +128,23 @@ test('API router does not expose any public registration endpoints', async () =>
   }
 });
 
+test('permanent user deletion route is registered and requires authentication', async () => {
+  const router = buildApiRouter();
+  const mockReq = {
+    method: 'DELETE',
+    url: '/api/v1/admin/users/user_123',
+    headers: { host: 'localhost:3000' },
+    socket: { remoteAddress: '127.0.0.1' },
+  };
+  const mockRes = createMockRes();
+
+  const handled = await router.handle(mockReq, mockRes);
+
+  assert.equal(handled, true);
+  assert.equal(mockRes.statusCode, 401);
+  assert.equal(JSON.parse(mockRes.bodyStr).error.code, 'UNAUTHORIZED');
+});
+
 test('requireRole enforces role isolation and role-specific password route guards', async () => {
   const adminOnly = requireRole('ADMIN');
   const studentStaffOnly = requireRole('STUDENT', 'STAFF');
