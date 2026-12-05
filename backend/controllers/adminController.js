@@ -1,6 +1,6 @@
 import { prisma, STAFF_PERMISSIONS } from '../database/prisma.js';
 import { recordAuditLog } from '../services/auditService.js';
-import { sendInvitationEmail } from '../services/emailService.js';
+import { isEmailConfigured, sendInvitationEmail } from '../services/emailService.js';
 import { createNotification } from '../services/notificationService.js';
 import { generateSecureToken, sha256 } from '../utils/crypto.js';
 import { buildPaginatedResponse, parsePagination } from '../utils/pagination.js';
@@ -20,7 +20,7 @@ async function deliverInvitationEmail(details) {
     return await sendInvitationEmail(details);
   } catch (err) {
     console.error('[CampusConnect Email] Invitation delivery failed:', err);
-    return { sent: false, smtpConfigured: true };
+    return { sent: false, emailConfigured: isEmailConfigured() };
   }
 }
 
@@ -247,7 +247,7 @@ export async function createUserAccount(req, res) {
         id: created.invitation.id,
         expiresAt: created.invitation.expiresAt,
         emailSent: emailResult.sent,
-        emailConfigured: emailResult.smtpConfigured,
+        emailConfigured: emailResult.emailConfigured,
         activationPath: `/activate-account?token=${rawInviteToken}`,
       },
     },
@@ -498,7 +498,7 @@ export async function resendInvitation(req, res) {
     data: {
       invitation: newInvite,
       emailSent: emailResult.sent,
-      emailConfigured: emailResult.smtpConfigured,
+      emailConfigured: emailResult.emailConfigured,
       activationPath: `/activate-account?token=${rawToken}`,
     },
   });

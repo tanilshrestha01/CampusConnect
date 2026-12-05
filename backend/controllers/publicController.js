@@ -1,7 +1,7 @@
 import { env } from '../config/env.js';
 import { getPrisma, isDatabaseConfigured, prisma } from '../database/prisma.js';
 import { isCloudinaryConfigured } from '../services/cloudinaryService.js';
-import { isSmtpConfigured } from '../services/emailService.js';
+import { isEmailConfigured, isSmtpConfigured } from '../services/emailService.js';
 import { isValidEmail, requireNonEmptyString, validationError } from '../validators/schemas.js';
 
 export async function getHealth(req, res) {
@@ -31,6 +31,7 @@ export async function getHealth(req, res) {
       databaseConfigured: dbConfigured,
       databaseConnected: dbConnected,
       setupRequired,
+      emailConfigured: isEmailConfigured(),
       smtpConfigured: isSmtpConfigured(),
       cloudinaryConfigured: isCloudinaryConfigured(),
       timestamp: new Date().toISOString(),

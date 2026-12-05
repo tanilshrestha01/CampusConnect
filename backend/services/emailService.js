@@ -12,6 +12,14 @@ export function isSmtpConfigured() {
   );
 }
 
+export function isResendConfigured() {
+  return Boolean(env.resend.apiKey && env.resend.from);
+}
+
+export function isEmailConfigured() {
+  return isResendConfigured() || isSmtpConfigured();
+}
+
 function getTransporter() {
   if (!isSmtpConfigured()) return null;
   if (!cachedTransporter) {
@@ -31,13 +39,58 @@ function getTransporter() {
   return cachedTransporter;
 }
 
+async function sendWithResend({ to, subject, html, text }) {
+  if (!env.resend.apiKey || !env.resend.from) {
+    throw new Error('Set both RESEND_API_KEY and RESEND_FROM to use Resend.');
+  }
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    signal: AbortSignal.timeout(10_000),
+    headers: {
+      Authorization: `Bearer ${env.resend.apiKey}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'CampusConnect/1.0',
+    },
+    body: JSON.stringify({
+      from: env.resend.from,
+      to: [to],
+      subject,
+      html,
+      text,
+    }),
+  });
+
+  const responseText = await response.text();
+  let result = {};
+  if (responseText) {
+    try {
+      result = JSON.parse(responseText);
+    } catch {
+      result = {};
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `Resend API request failed (${response.status}): ${result.message || response.statusText}`
+    );
+  }
+
+  return { sent: true, emailConfigured: true, smtpConfigured: false, messageId: result.id };
+}
+
 async function sendMail({ to, subject, html, text }) {
+  if (env.resend.apiKey || env.resend.from) {
+    return sendWithResend({ to, subject, html, text });
+  }
+
   const transporter = getTransporter();
   if (!transporter) {
     if (env.nodeEnv !== 'test') {
-      console.info(`[CampusConnect Email] SMTP not configured. Email "${subject}" to ${to} skipped in preview.`);
+      console.info(`[CampusConnect Email] No email provider configured. Email "${subject}" to ${to} skipped.`);
     }
-    return { sent: false, smtpConfigured: false };
+    return { sent: false, emailConfigured: false, smtpConfigured: false };
   }
 
   const info = await transporter.sendMail({
@@ -48,7 +101,7 @@ async function sendMail({ to, subject, html, text }) {
     html,
   });
 
-  return { sent: true, smtpConfigured: true, messageId: info.messageId };
+  return { sent: true, emailConfigured: true, smtpConfigured: true, messageId: info.messageId };
 }
 
 export async function sendInvitationEmail({ to, name, role, token }) {

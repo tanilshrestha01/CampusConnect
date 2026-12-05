@@ -22,6 +22,10 @@ export const env = {
     password: process.env.SMTP_PASSWORD || process.env.SMTP_PASS || '',
     from: process.env.EMAIL_FROM || process.env.SMTP_USER || 'no-reply@campusconnect.edu',
   },
+  resend: {
+    apiKey: process.env.RESEND_API_KEY || '',
+    from: process.env.RESEND_FROM || '',
+  },
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     apiKey: process.env.CLOUDINARY_API_KEY || '',

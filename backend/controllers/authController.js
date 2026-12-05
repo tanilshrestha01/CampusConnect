@@ -655,7 +655,7 @@ export async function requestAdminPasswordCode(req, res) {
     ipAddress: req.ip,
   });
 
-  if (!mailResult.smtpConfigured && env.nodeEnv === 'development') {
+  if (!mailResult.emailConfigured && env.nodeEnv === 'development') {
     console.info(`[CampusConnect Dev Verification Code] Admin ${admin.email}: ${code}`);
   }
 
@@ -664,8 +664,8 @@ export async function requestAdminPasswordCode(req, res) {
     data: {
       message: mailResult.sent
         ? `A 6-digit verification code has been sent to ${admin.email}.`
-        : `Verification code generated (configure Gmail SMTP credentials in .env to deliver emails to ${admin.email}).`,
-      smtpConfigured: mailResult.smtpConfigured,
+        : `Verification code generated (configure an email provider to deliver emails to ${admin.email}).`,
+      emailConfigured: mailResult.emailConfigured,
       expiresInMinutes: 10,
     },
   });
