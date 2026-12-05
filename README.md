@@ -128,6 +128,24 @@ npm run build
 npm start
 ```
 
+### Separate Vercel + Render Deployment
+
+Deploy the frontend on Vercel from the repository root with the Vite framework,
+build command `npm run build`, and output directory `dist`. No frontend run
+command is needed; Vercel serves the static build. `vercel.json` forwards
+`/api/*` requests to the Render API service.
+
+Deploy the backend on Render as a Node web service from the repository root:
+
+```text
+Build command: npm install && npm run prisma:generate && npm run prisma:migrate
+Start command: npm start
+```
+
+Set `STANDALONE_API=true` and configure the required environment variables in
+Render, including `DATABASE_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET`.
+Set `FRONTEND_ORIGIN` to the deployed Vercel origin.
+
 ---
 
 ## Initial Administrator Setup & Onboarding Workflow
